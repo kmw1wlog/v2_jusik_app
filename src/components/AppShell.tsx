@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Bell, ChartNoAxesColumn, Home, PieChart, PlaySquare, Star, UserRound } from "lucide-react";
 
 const navItems = [
-  { href: "/", label: "홈", icon: Home },
+  { href: "/home", label: "홈", icon: Home },
   { href: "/candidates", label: "후보종목", icon: Star },
   { href: "/alerts/eco-alert", label: "알림", icon: Bell },
   { href: "/replay", label: "리플레이", icon: PlaySquare },
@@ -48,7 +48,7 @@ export function BottomNav({ dark = false }: { dark?: boolean }) {
     <nav className={dark ? "bottom-nav dark-nav" : "bottom-nav"} aria-label="주요 탭">
       {navItems.map((item) => {
         const Icon = item.icon;
-        const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href.split("/")[1] ? `/${item.href.split("/")[1]}` : item.href);
+        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <Link key={item.href} href={item.href} className={active ? "nav-item active" : "nav-item"}>
             <Icon size={26} strokeWidth={active ? 2.8 : 2.2} />
@@ -69,11 +69,21 @@ export function TopBar({
   right?: React.ReactNode;
   dark?: boolean;
 }) {
+  const router = useRouter();
+
+  const goBack = () => {
+    if (window.history.length > 1) {
+      router.back();
+      return;
+    }
+    router.push("/home");
+  };
+
   return (
     <header className={dark ? "top-bar dark-top" : "top-bar"}>
-      <Link href="/" className="icon-link" aria-label="뒤로">
+      <button type="button" className="icon-link" aria-label="뒤로" onClick={goBack}>
         ‹
-      </Link>
+      </button>
       <h1>{title}</h1>
       <div className="top-right">{right ?? <UserRound size={24} />}</div>
     </header>

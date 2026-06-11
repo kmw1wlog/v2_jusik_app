@@ -1,5 +1,5 @@
-import { HomeScreen } from "@/src/components/Screens";
+import { LandingPage } from "@/src/components/LandingPage";
 
 export default function Home() {
-  return <HomeScreen />;
+  return <LandingPage />;
 }

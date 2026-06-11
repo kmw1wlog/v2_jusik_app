@@ -1,5 +1,18 @@
 "use client";
 
+import {
+  CandlestickSeries,
+  ColorType,
+  HistogramSeries,
+  createChart,
+  createSeriesMarkers,
+  type IChartApi,
+  type ISeriesApi,
+  type Time
+} from "lightweight-charts";
+import { useEffect, useRef } from "react";
+import type { ChartEventMarker, NormalizedCandle } from "@/src/server/market/types";
+
 type MiniLineChartProps = {
   points: number[];
   tone?: "red" | "blue" | "purple" | "green";
@@ -35,6 +48,112 @@ export function MiniLineChart({ points, tone = "red" }: MiniLineChartProps) {
       <path d={path} fill="none" stroke={toneMap[tone]} strokeWidth="2.2" strokeLinecap="round" />
     </svg>
   );
+}
+
+type StockChartProps = {
+  candles: NormalizedCandle[];
+  markers?: ChartEventMarker[];
+  dark?: boolean;
+  onVisibleRangeChange?: (range: { from?: Time; to?: Time }) => void;
+};
+
+function toChartTime(date: string): Time {
+  const [year, month, day] = date.split("-").map(Number);
+  return { year, month, day };
+}
+
+export function StockChart({ candles, markers = [], dark = false, onVisibleRangeChange }: StockChartProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+
+  useEffect(() => {
+    if (!containerRef.current) return undefined;
+    const el = containerRef.current;
+    const chart = createChart(el, {
+      width: el.clientWidth,
+      height: 355,
+      layout: {
+        background: { type: ColorType.Solid, color: dark ? "#111827" : "#ffffff" },
+        textColor: dark ? "#cbd5e1" : "#667085"
+      },
+      grid: {
+        vertLines: { color: dark ? "rgba(148, 163, 184, 0.12)" : "#eef2f7" },
+        horzLines: { color: dark ? "rgba(148, 163, 184, 0.12)" : "#eef2f7" }
+      },
+      rightPriceScale: { borderVisible: false },
+      timeScale: { borderVisible: false, timeVisible: false },
+      crosshair: { mode: 1 }
+    });
+
+    const candleSeries = chart.addSeries(CandlestickSeries, {
+      upColor: "#ef4444",
+      downColor: "#2f7af5",
+      borderUpColor: "#ef4444",
+      borderDownColor: "#2f7af5",
+      wickUpColor: "#ef4444",
+      wickDownColor: "#2f7af5"
+    });
+    const volumeSeries = chart.addSeries(HistogramSeries, {
+      priceFormat: { type: "volume" },
+      priceScaleId: "",
+      color: "rgba(47, 122, 245, 0.35)"
+    });
+    volumeSeries.priceScale().applyOptions({
+      scaleMargins: { top: 0.78, bottom: 0 }
+    });
+
+    chartRef.current = chart;
+    candleSeriesRef.current = candleSeries;
+    volumeSeriesRef.current = volumeSeries;
+
+    const resize = () => chart.applyOptions({ width: el.clientWidth });
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(el);
+    chart.timeScale().subscribeVisibleTimeRangeChange((range) => {
+      if (range) onVisibleRangeChange?.({ from: range.from, to: range.to });
+    });
+
+    return () => {
+      resizeObserver.disconnect();
+      chart.remove();
+      chartRef.current = null;
+      candleSeriesRef.current = null;
+      volumeSeriesRef.current = null;
+    };
+  }, [dark, onVisibleRangeChange]);
+
+  useEffect(() => {
+    const candleSeries = candleSeriesRef.current;
+    const volumeSeries = volumeSeriesRef.current;
+    const chart = chartRef.current;
+    if (!candleSeries || !volumeSeries || !chart || candles.length === 0) return;
+
+    const seriesData = candles.map((candle) => ({
+      time: toChartTime(candle.time),
+      open: candle.open,
+      high: candle.high,
+      low: candle.low,
+      close: candle.close
+    }));
+    candleSeries.setData(seriesData);
+    volumeSeries.setData(candles.map((candle) => ({
+      time: toChartTime(candle.time),
+      value: candle.volume,
+      color: candle.close >= candle.open ? "rgba(239, 68, 68, 0.46)" : "rgba(47, 122, 245, 0.46)"
+    })));
+    createSeriesMarkers(candleSeries, markers.slice(0, 8).map((marker, index) => ({
+      time: toChartTime(marker.time.slice(0, 10)),
+      position: index % 2 === 0 ? "aboveBar" : "belowBar",
+      color: marker.type === "risk" ? "#ef4444" : marker.type === "news" ? "#1769ff" : "#16a34a",
+      shape: index % 2 === 0 ? "circle" : "arrowUp",
+      text: marker.title
+    })));
+    chart.timeScale().fitContent();
+  }, [candles, markers]);
+
+  return <div ref={containerRef} className={dark ? "lw-chart dark-lw-chart" : "lw-chart"} data-testid="stock-chart" />;
 }
 
 export function CandlestickChart({ dark = false }: { dark?: boolean }) {
